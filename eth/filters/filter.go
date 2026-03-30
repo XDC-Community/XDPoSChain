@@ -224,6 +224,12 @@ func (f *Filter) checkMatches(ctx context.Context, header *types.Header) (logs [
 			}
 			logs = filterLogs(unfiltered, nil, nil, f.addresses, f.topics)
 		}
+		// Fix eth_getLogs returning wrong blockHash: always set BlockHash to the
+		// canonical block hash from the header, since receipts may have been stored
+		// under a non-canonical hash during chain reorganizations.
+		for _, log := range logs {
+			log.BlockHash = header.Hash()
+		}
 		return logs, nil
 	}
 	return nil, nil
