@@ -15,7 +15,11 @@
 // along with the go-ethereum library. If not, see <http://www.gnu.org/licenses/>.
 
 package filters
-
+import (
+    "context"
+    "math/big"     // ← ADD THIS LINE
+    // ... other imports
+)
 import (
 	"context"
 	"encoding/json"
@@ -326,22 +330,38 @@ func (api *PublicFilterAPI) NewFilter(crit FilterCriteria) (rpc.ID, error) {
 // GetLogs returns logs matching the given argument that are stored within the state.
 //
 // https://github.com/ethereum/wiki/wiki/JSON-RPC#eth_getlogs
+// GetLogs returns logs matching the given filter.
+//
+// https://github.com/ethereum/wiki/wiki/Functions#getlogs
 func (api *PublicFilterAPI) GetLogs(ctx context.Context, crit FilterCriteria) ([]*types.Log, error) {
-	// Convert the RPC block numbers into internal representations
-	if crit.FromBlock == nil {
-		crit.FromBlock = big.NewInt(rpc.LatestBlockNumber.Int64())
-	}
-	if crit.ToBlock == nil {
-		crit.ToBlock = big.NewInt(rpc.LatestBlockNumber.Int64())
-	}
-	// Create and run the filter to get all the logs
-	filter := New(api.backend, crit.FromBlock.Int64(), crit.ToBlock.Int64(), crit.Addresses, crit.Topics)
-
-	logs, err := filter.Logs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return returnLogs(logs), err
+    var filter *Filter
+    var err error
+    
+    if crit.BlockHash != nil {
+        filter = api.backend.NewBlockFilter(*crit.BlockHash, crit.Addresses, crit.Topics)
+    } else {
+        filter, err = api.backend.NewRangeFilter(crit.FromBlock, crit.ToBlock, crit.Addresses, crit.Topics)
+        if err != nil {
+            return nil, err
+        }
+    }
+    
+    logs, err := filter.Logs(ctx)
+    if err != nil {
+        return nil, err
+    }
+    
+    // FIX: Ensure all logs have correct blockHash
+    for i, log := range logs {
+        if log.BlockHash == (common.Hash{}) {
+            block := api.backend.BlockChain().GetBlockByNumber(new(big.Int).SetUint64(log.BlockNumber))
+            if block != nil {
+                logs[i].BlockHash = block.Hash()
+            }
+        }
+    }
+    
+    return logs, nil
 }
 
 // UninstallFilter removes the filter with the given filter id.
