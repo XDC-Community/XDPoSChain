@@ -341,6 +341,11 @@ func (api *PublicFilterAPI) GetLogs(ctx context.Context, crit FilterCriteria) ([
 	if err != nil {
 		return nil, err
 	}
+	// update BlockHash to fix #208 (eth_getLogs previously returned the
+	// receipt's blockHash, which is wrong on XDPoS; use the canonical hash)
+	for _, log := range logs {
+		log.BlockHash = core.GetCanonicalHash(api.chainDb, log.BlockNumber)
+	}
 	return returnLogs(logs), err
 }
 
@@ -388,6 +393,10 @@ func (api *PublicFilterAPI) GetFilterLogs(ctx context.Context, id rpc.ID) ([]*ty
 	logs, err := filter.Logs(ctx)
 	if err != nil {
 		return nil, err
+	}
+	// update BlockHash to fix #208
+	for _, log := range logs {
+		log.BlockHash = core.GetCanonicalHash(api.chainDb, log.BlockNumber)
 	}
 	return returnLogs(logs), nil
 }
